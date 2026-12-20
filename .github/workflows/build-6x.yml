@@ -27,6 +27,10 @@ jobs:
         path: ~/.conan2/p
         key: Conan-${{ env.CONAN_VERSION }}-${{ hashFiles('src/**/conanfile.py', 'src/**/conanfile.txt', 'src/_ConanDeps/*.profile', 'conan-locks/*.lock') }}-MSVC-x64-6x
 
+    - name: Fix drifted kuba-zip source hash in Conan cache
+      shell: pwsh
+      run: conan export conan-patches/kuba-zip --name kuba-zip --version 0.3.2
+
     - name: Fetch DLSS 310.9.16 SDK files
       shell: pwsh
       run: |
