@@ -29,7 +29,17 @@ jobs:
 
     - name: Fix drifted kuba-zip source hash in Conan cache
       shell: pwsh
-      run: conan export conan-patches/kuba-zip --name kuba-zip --version 0.3.2
+      run: |
+        $out = (conan export conan-patches/kuba-zip --name kuba-zip --version 0.3.2 2>&1 | Out-String)
+        Write-Host $out
+        $rev = [regex]::Match($out, 'kuba-zip/0\.3\.2#([a-f0-9]{32})').Groups[1].Value
+        if (-not $rev) { throw 'Unable to read exported kuba-zip recipe revision' }
+        $lockPath = 'conan-locks/Magpie.lock'
+        $lock = Get-Content $lockPath -Raw
+        $updated = [regex]::Replace($lock, 'kuba-zip/0\.3\.2#[a-f0-9]+%', ('kuba-zip/0.3.2#' + $rev + '%'))
+        if ($updated -eq $lock) { throw 'kuba-zip was not found in Magpie.lock' }
+        [IO.File]::WriteAllText((Join-Path (Get-Location) $lockPath), $updated)
+        Write-Host ("Patched lock to kuba-zip revision " + $rev)
 
     - name: Fetch DLSS 310.9.16 SDK files
       shell: pwsh
