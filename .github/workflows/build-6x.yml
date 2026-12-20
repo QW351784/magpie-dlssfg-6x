@@ -67,6 +67,8 @@ jobs:
           <PropertyGroup>
             <EnableDLSSFrameGeneration>true</EnableDLSSFrameGeneration>
             <DLSSSdkDir>C:\dlss-sdk</DLSSSdkDir>
+            <NvapiSdkDir>$(MSBuildThisFileDirectory)..\dependencies\nvapi-sdk</NvapiSdkDir>
+            <DlssgSm86RuntimeDir>$(MSBuildThisFileDirectory)..\dependencies\dlssg-sm86</DlssgSm86RuntimeDir>
           </PropertyGroup>
         </Project>
         '@ | Set-Content -Encoding utf8 src/BuildOptions.props.user
