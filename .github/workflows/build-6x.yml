@@ -1,0 +1,78 @@
+name: build-6x
+
+on:
+  push:
+    branches: [ main, dlssfg-6x ]
+  workflow_dispatch:
+
+env:
+  CONAN_VERSION: '2.30.0'
+
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.13'
+
+    - name: Setup Conan
+      run: python -m pip install "conan==$env:CONAN_VERSION"
+
+    - name: Load Conan cache
+      uses: actions/cache@v6
+      with:
+        path: ~/.conan2/p
+        key: Conan-${{ env.CONAN_VERSION }}-${{ hashFiles('src/**/conanfile.py', 'src/**/conanfile.txt', 'src/_ConanDeps/*.profile', 'conan-locks/*.lock') }}-MSVC-x64-6x
+
+    - name: Fetch DLSS 310.9.16 SDK files
+      shell: pwsh
+      run: |
+        git clone --depth 1 --filter=blob:none --sparse https://github.com/NVIDIA/DLSS.git C:\dlss-sdk
+        git -C C:\dlss-sdk sparse-checkout set --no-cone '/include/' '/lib/Windows_x86_64/x64/nvsdk_ngx_s.lib' '/lib/Windows_x86_64/rel/nvngx_dlss.dll' '/LICENSE.txt'
+        git -C C:\dlss-sdk checkout
+        if (!(Test-Path 'C:\dlss-sdk\include\nvsdk_ngx_helpers_dlssg.h')) { throw 'DLSS SDK headers missing' }
+        if (!(Test-Path 'C:\dlss-sdk\lib\Windows_x86_64\x64\nvsdk_ngx_s.lib')) { throw 'DLSS SDK import library missing' }
+
+    - name: Fetch NVAPI headers
+      shell: pwsh
+      run: ./scripts/Fetch-NvapiHeaders.ps1 -OutputDirectory dependencies/nvapi-sdk
+
+    - name: Fetch DLSSG SM86 runtime
+      shell: pwsh
+      run: ./scripts/Fetch-DlssgSm86.ps1 -OutputDirectory dependencies/dlssg-sm86
+
+    - name: Write build options
+      shell: pwsh
+      run: |
+        @'
+        <?xml version="1.0" encoding="utf-8"?>
+        <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+          <PropertyGroup>
+            <EnableDLSSFrameGeneration>true</EnableDLSSFrameGeneration>
+            <DLSSSdkDir>C:\dlss-sdk</DLSSSdkDir>
+          </PropertyGroup>
+        </Project>
+        '@ | Set-Content -Encoding utf8 src/BuildOptions.props.user
+
+    - name: Build x64 MSVC with DLSS Frame Generation
+      run: python scripts/publish.py --compiler=MSVC --platform=x64 --version-major=0 --version-minor=7 --version-patch=1 --version-string=0.7.1-experimental-dlssfg6x
+
+    - name: Check 6x build markers
+      shell: pwsh
+      run: |
+        if (!(Test-Path 'publish\x64\Magpie.exe')) { throw 'Magpie.exe missing' }
+        if (!(Test-Path 'publish\x64\runtimes\dlssg_sm86\native.ini')) { throw 'dlssg runtime missing' }
+        $ini = Get-Content 'publish\x64\runtimes\dlssg_sm86\native.ini' -Raw
+        if ($ini -notmatch 'MaxGeneratedFrames=5') { throw 'native.ini is not 6x' }
+        $hlsl = Get-Content 'publish\x64\effects\DLSSFG\DLSS_FrameGeneration.hlsl' -Raw
+        if ($hlsl -notmatch '(?m)^//!MAX 6\s*$') { throw 'effect descriptor max is not 6' }
+        Get-ChildItem 'publish\x64' | Select-Object Name, Length | Format-Table -AutoSize
+
+    - name: Upload 6x build
+      uses: actions/upload-artifact@v7
+      with:
+        name: Magpie-6x-x64-msvc
+        path: ./publish/x64
