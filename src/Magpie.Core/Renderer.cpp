@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "DlssgSm86Policy.h"
 #include "NvidiaVfxFrameGenerator.h"
 #include "EffectParameterLocalization.h"
 #include "NvidiaForegroundCompatibility.h"
@@ -615,9 +616,12 @@ ScalingError Renderer::Initialize(HWND hwndAttach, OverlayOptions& overlayOption
 		const FrameGenerationEffectKind kind =
 			ClassifyFrameGenerationEffect(effect.name);
 		if (kind != FrameGenerationEffectKind::None) {
+			const int maxMultiplier = kind == FrameGenerationEffectKind::DLSS
+				? (int)DlssgSm86Policy::MaxMultiplierCeiling
+				: (kind == FrameGenerationEffectKind::NvidiaVfx ? 8 : 4);
 			_configuredFrameGenerationMultiplier = (kind == FrameGenerationEffectKind::XeSSX2 || kind == FrameGenerationEffectKind::FSR3) ? 2u :
 				static_cast<uint32_t>(ReadIntegralEffectParameter(effect, "multiplier", 2,
-					kind == FrameGenerationEffectKind::NvidiaVfx ? 8 : 4,
+					maxMultiplier,
 					2));
 		}
 		if (kind != FrameGenerationEffectKind::XeSSX2 &&
